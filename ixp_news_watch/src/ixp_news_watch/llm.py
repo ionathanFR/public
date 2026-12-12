@@ -98,6 +98,33 @@ class AnthropicClient:
         return LLMResult(data, resp.usage.input_tokens, resp.usage.output_tokens, resp.model)
 
 
+class StageRouter:
+    """Route each pipeline stage to its own client (model or provider), behind one interface."""
+
+    def __init__(self, clients: dict[str, LLMClient], default: LLMClient) -> None:
+        self.clients = clients
+        self.default = default
+        names = {stage: c.name for stage, c in clients.items()}
+        self.name = ", ".join(f"{stage} = {n}" for stage, n in names.items()) or default.name
+
+    def complete_json(self, stage, system, user, schema, max_tokens, context=None) -> LLMResult:
+        client = self.clients.get(stage, self.default)
+        return client.complete_json(stage, system, user, schema, max_tokens, context)
+
+
+def build_llm(llm_cfg: dict, budget: Budget) -> StageRouter:
+    """One Anthropic client per configured stage, sharing the same budget."""
+    models: dict[str, str] = llm_cfg["models"]
+    cache: dict[str, AnthropicClient] = {}
+    clients: dict[str, LLMClient] = {}
+    for stage, model in models.items():
+        if model not in cache:
+            cache[model] = AnthropicClient(model, llm_cfg["effort"], llm_cfg["refusal_fallback"], budget)
+        clients[stage] = cache[model]
+    default = clients.get("assess") or next(iter(clients.values()))
+    return StageRouter(clients, default)
+
+
 class OfflineClient:
     """Deterministic stand-in for the demo and tests (keyword rules, no network)."""
 

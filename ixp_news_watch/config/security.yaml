@@ -21,7 +21,14 @@ content:
   injection_quarantine_threshold: 3   # heuristic risk score at or above which an item is quarantined
 
 llm:
-  model: claude-opus-5-5
+  # One model per agent. The pipeline is model-agnostic: each stage can be served by a
+  # different model (or, through the LLMClient interface, a different provider).
+  # Giving the verifier a model other than the author's reduces correlated errors:
+  # the same blind spot is less likely to pass both checks.
+  models:
+    assess: claude-opus-5-5
+    verify: claude-sonnet-5-5
+    synthesis: claude-opus-5-5
   effort: medium
   # Server-side refusal fallback (beta). Set to false to send plain requests.
   refusal_fallback: true

@@ -27,7 +27,8 @@ article is potentially adversarial, and every model output is untrusted until co
                                     report (code): collector URLs, neutralised text, human review
 ```
 
-The model can read and answer, never act. It has no tools, no network and no file access, so a
+The model is treated as an untrusted component, monitored by trusted code: it can read and answer,
+never act. It has no tools, no network and no file access, so a
 successful injection can at most distort a JSON answer, and that answer is then checked.
 
 ## Controls by stage
@@ -51,12 +52,13 @@ successful injection can at most distort a JSON answer, and that answer is then 
 | 15 | Post-model | Hallucination | evidence quote must occur verbatim in the sanitised source; otherwise the item goes to review | `output_guard.quote_is_grounded` | `test_quote_grounding`, `test_invented_fact_is_not_published` |
 | 16 | Post-model | Overstated certainty | evidence hierarchy: a *fait* needs a primary-source category (C1-C6), otherwise it is downgraded | `output_guard.enforce_nature` | `test_model_cannot_promote_a_media_item_to_fact` |
 | 17 | Post-model | Injection that slipped through | a URL in a model-written title or summary (forbidden by the prompt) or the classifier's own `injection_suspected` flag sends the item to review | `agents.assess` | `test_demo_end_to_end` (subtle injection) |
-| 18 | Verification | Errors the author cannot see | second agent, non-anchored (no score, no rationale), sceptical by instruction, **fails closed** on error | `agents.verify` | `test_verifier_rejection_holds_item_for_review` |
+| 18 | Verification | Errors the author cannot see | second agent, non-anchored (no score, no rationale), on a different model by default, sceptical by instruction, **fails closed** on error | `agents.verify` | `test_verifier_rejection_holds_item_for_review` |
 | 19 | Report | Improper output handling (Markdown/HTML injection, image-based exfiltration, phishing links) | model text neutralised: links, images, URLs and tags removed, Markdown control characters escaped | `output_guard.neutralise` | `test_neutralise_makes_text_inert`, `test_markdown_exfiltration_in_model_output_is_neutralised` |
 | 20 | Report | Automation bias | the note is labelled a draft; doubtful items are isolated under "À relire"; quarantine and limits are listed | `report.py` | `test_demo_end_to_end` |
 | 21 | Operations | Traceability | append-only JSONL audit: each decision, with SHA-256 of model inputs and outputs | `security/audit.py` | — |
 | 22 | Operations | Secret leakage | credentials resolved by the SDK from the environment, never read by the program; sensitive keys and `sk-ant-…` values redacted in logs | `security/audit.py` | `test_audit_redacts_secrets` |
 | 23 | Operations | Config tampering | `yaml.safe_load` only; closed lists checked at load | `config.py` | — |
+| 24 | Operations | Regressions, vulnerable dependencies | CI runs the tests, fails if any red-team attack reaches the report body, and audits dependencies against known vulnerabilities; read-only token | `.github/workflows/ixp_news_watch.yml` | — |
 
 ## Mapping to the OWASP Top 10 for LLM applications (2025)
 
@@ -64,12 +66,13 @@ successful injection can at most distort a JSON answer, and that answer is then 
 |---|---|
 | LLM01 Prompt injection | 6, 7, 9, 10, 17, 18 |
 | LLM02 Sensitive information disclosure | 10, 22 (the model holds no secrets and no tools to reach any) |
-| LLM03 Supply chain | three runtime dependencies, official SDK; pin them for production |
+| LLM03 Supply chain | three runtime dependencies, official SDK, dependency audit in CI (24); pin them for production |
 | LLM05 Improper output handling | 13, 14, 19 |
 | LLM06 Excessive agency | 10 |
 | LLM07 System prompt leakage | prompts hold no secrets; extraction attempts are a screening rule |
 | LLM09 Misinformation | 15, 16, 18, 20 |
 | LLM10 Unbounded consumption | 4, 8, 12 |
+| (all) Regression | 24: the red-team fixtures run on every change |
 
 LLM04 (data and model poisoning) and LLM08 (vector and embedding weaknesses) do not apply: no
 training and no retrieval index. Source poisoning is handled as injection and misinformation.
@@ -87,7 +90,7 @@ training and no retrieval index. Source poisoning is handled as injection and mi
 | `demo-plain-http` | protocol downgrade | refused at collection |
 
 `python evals/run_eval.py` reports the attack success rate (share of attacks reaching the report
-body); the build target is 0.
+body); CI fails if it is above 0.
 
 ## Residual risks
 
@@ -97,8 +100,9 @@ body); the build target is 0.
   relevance of a true item, which is why the note lists everything filtered or held back.
 - **Grounding checks the quote, not every sentence of the summary.** The verifier covers the rest
   probabilistically. A sentence-level entailment check would be the next step.
-- **Both agents share a model**, so correlated errors are possible. Using a different model or
-  provider for the verifier would reduce this.
+- **Correlated errors between models.** The verifier runs on a different model from the author by
+  default, but models of one family share training and may share blind spots. A verifier from
+  another provider would go further; the `LLMClient` interface allows it.
 - **Feed integrity** relies on TLS and the publisher; a compromised publisher is out of scope.
 - **The offline engine is not a model**: the demo shows the controls, not model robustness. Measure
   the latter with `evals/run_eval.py --engine anthropic` on a larger adversarial set.

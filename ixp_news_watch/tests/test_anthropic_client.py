@@ -70,3 +70,23 @@ def test_plain_request_without_fallback(monkeypatch):
 def test_api_schema_keeps_enums():
     s = {"type": "string", "enum": ["R1"], "maxLength": 3}
     assert api_schema(s) == {"type": "string", "enum": ["R1"]}
+
+
+def test_each_stage_gets_its_own_model(monkeypatch):
+    from ixp_news_watch.llm import build_llm
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-not-a-real-key")
+    budget = Budget(10, 10**6, 10**6)
+    router = build_llm({"models": {"assess": "claude-opus-5-5", "verify": "claude-sonnet-5-5",
+                                   "synthesis": "claude-opus-5-5"},
+                        "effort": "medium", "refusal_fallback": False}, budget)
+    fakes = {}
+    for stage, client in router.clients.items():
+        fake = fakes.setdefault(client.model, FakeMessages(resp()))
+        client._client = NS(messages=fake, beta=NS(messages=fake))
+    router.complete_json("assess", "s", "u", SCHEMA, 100)
+    router.complete_json("verify", "s", "u", SCHEMA, 100)
+    assert fakes["claude-opus-5-5"].calls[0]["model"] == "claude-opus-5-5"
+    assert fakes["claude-sonnet-5-5"].calls[0]["model"] == "claude-sonnet-5-5"
+    assert router.clients["assess"] is router.clients["synthesis"]  # one client per model
+    assert budget.calls == 2  # the budget is shared across models
