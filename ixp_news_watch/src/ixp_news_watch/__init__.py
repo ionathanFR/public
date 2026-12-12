@@ -1,3 +1,3 @@
-"""ixp_news_watch: an agentic, security-hardened NIS 2 news watch on internet exchange points."""
+"""ixp_news_watch: an experiment with a news watch on IXP providers and with securing an agentic pipeline."""
 
 __version__ = "0.1.0"

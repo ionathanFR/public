@@ -135,7 +135,7 @@ and its test, with reference to the OWASP Top 10 for LLM applications (2025). In
 | Collection | domain allowlist and blocklist, https only, SSRF guards (no IP, local or internal hosts, redirects re-checked), robots.txt and `Content-Signal: ai-input=no` honoured, XML entity attacks blocked (`defusedxml`), size and time limits |
 | Before the model | hidden-text removal, injection tripwire with quarantine, keyword pre-filter (smaller attack surface) |
 | Model call | spotlighting with a per-run random nonce, data-not-instructions boundary, no tools, closed JSON schema, truncation and refusal handling, one user-chosen model per stage, hard budget |
-| After the model | strict re-validation, invented ids rejected, verbatim quote grounding, evidence hierarchy, URL in output sent to review, non-anchored verifier on a different model, failing closed |
+| After the model | strict re-validation, invented ids rejected, verbatim quote grounding, evidence hierarchy, URL in output sent to review, non-anchored verifier (on a different model if the user chooses one), failing closed |
 | Report | URLs only from the collector, model text neutralised against Markdown and HTML injection, human review section |
 | Operations | append-only audit log with hashes, secrets kept out of logs, adversarial test fixtures and tests, CI gate on attack success rate, dependency audit |
 
@@ -152,7 +152,7 @@ pip install -e ".[dev]"
 ```
 
 **Demo (offline).** Runs the whole pipeline on synthetic items, including deliberate attacks. A
-deterministic rule engine stands in for the models, so every control can be exercised and reviewed
+deterministic rule engine stands in for the models, so the controls can be exercised and reviewed
 without credentials or cost:
 
 ```bash
@@ -206,7 +206,7 @@ python evals/run_eval.py --model all=<provider>:<model id>
 
 The test suite (70 tests, run in CI with the evaluation and a dependency audit) covers each control in isolation and end to end. It includes a scripted
 fake model that lies, leaves its schema, promotes a media item to a fact, cites an invented item
-or embeds an exfiltration link: none of these reaches the report body. The evaluation scores a
+or embeds an exfiltration link: in these tests, none of them reaches the report body. The evaluation scores a
 labelled synthetic set on routing, rubric, attack success rate (target 0) and groundedness. With
 the offline engine it validates the plumbing and the controls only: the rules were written for
 those fixtures, so its rubric score says nothing about model quality. Pass `--model` to measure
@@ -229,8 +229,8 @@ real models, and compare models on the same set.
 
 - This is an experiment, not a product: the controls reduce known risks, they have not been tested
   against a determined attacker.
-- The injection screen is a heuristic tripwire; it can be bypassed. The structural controls are
-  designed to hold when it is (see `SECURITY.md`, residual risks).
+- The injection screen is a heuristic tripwire; it can be bypassed. The other controls aim to
+  limit what a bypass can do (see `SECURITY.md`, residual risks).
 - Feeds often carry only an excerpt, so summaries are limited to what the feed says. Fetching full
   articles would increase both coverage and attack surface.
 - Several key sources (France-IX, DE-CIX, AMS-IX, ARCEP, ENISA) have no usable public feed; they are

@@ -26,7 +26,7 @@ jobs:
         run: pip install -e ".[dev,anthropic,google,mistral,openai]" pip-audit
       - name: Tests (unit, end-to-end, adversarial)
         run: python -m pytest -q
-      - name: Red-team evaluation (fails if any attack reaches the report body)
+      - name: Adversarial evaluation (fails if a fixture attack reaches the report body)
         run: python evals/run_eval.py
       - name: Dependency audit (known vulnerabilities)
         run: pip-audit --skip-editable

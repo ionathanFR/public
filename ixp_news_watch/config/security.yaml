@@ -1,4 +1,4 @@
-# Security policy. Every control is enforced in code; see SECURITY.md for the threat model.
+# Security policy. The controls are implemented in code; see SECURITY.md for the threat model.
 
 network:
   https_only: true
