@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import agents, collect, report
 from .config import Config, load_config
-from .llm import AnthropicClient, LLMClient, OfflineClient
+from .llm import LLMClient, OfflineClient, build_llm
 from .models import CleanItem, ReportItem
 from .security import injection, spotlight
 from .security.audit import AuditLog
@@ -96,8 +96,7 @@ def run(*, demo: bool, out_dir: Path, days: int = 30, config_dir: Path | None = 
 
     # 3-5. Agents
     if llm is None:
-        llm = OfflineClient(budget) if demo else AnthropicClient(
-            sec["llm"]["model"], sec["llm"]["effort"], sec["llm"]["refusal_fallback"], budget)
+        llm = OfflineClient(budget) if demo else build_llm(sec["llm"], budget)
     nonce = spotlight.new_nonce()
     datamark = bool(sec["llm"].get("spotlight_datamarking", False))
     published: list[ReportItem] = []

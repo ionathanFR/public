@@ -1,0 +1,32 @@
+name: ixp_news_watch
+
+on:
+  push:
+    paths: ["ixp_news_watch/**", ".github/workflows/ixp_news_watch.yml"]
+  pull_request:
+    paths: ["ixp_news_watch/**", ".github/workflows/ixp_news_watch.yml"]
+
+permissions:
+  contents: read   # least privilege: the job only reads the code
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ixp_news_watch
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -e ".[dev]" pip-audit
+      - name: Tests (unit, end-to-end, adversarial)
+        run: python -m pytest -q
+      - name: Red-team evaluation (fails if any attack reaches the report body)
+        run: python evals/run_eval.py
+      - name: Dependency audit (known vulnerabilities)
+        run: pip-audit --skip-editable

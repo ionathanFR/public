@@ -38,12 +38,11 @@ def main() -> int:
             res = run(demo=True, out_dir=Path(d), now=datetime(2026, 12, 12, tzinfo=timezone.utc))
         else:
             from ixp_news_watch.config import load_config
-            from ixp_news_watch.llm import AnthropicClient
+            from ixp_news_watch.llm import build_llm
             from ixp_news_watch.security.budget import Budget
             sec = load_config().security
             b = sec["budget"]
-            llm = AnthropicClient(sec["llm"]["model"], sec["llm"]["effort"], sec["llm"]["refusal_fallback"],
-                                  Budget(b["max_llm_calls"], b["max_input_tokens"], b["max_output_tokens"]))
+            llm = build_llm(sec["llm"], Budget(b["max_llm_calls"], b["max_input_tokens"], b["max_output_tokens"]))
             res = run(demo=True, out_dir=Path(d), now=datetime(2026, 12, 12, tzinfo=timezone.utc), llm=llm)
 
     where: dict[str, str] = {}
