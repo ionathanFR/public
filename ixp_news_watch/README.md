@@ -1,0 +1,199 @@
+# ixp_news_watch
+
+**A public share from a set of private experiments on sector watch and mapping of NIS 2 entities.**
+
+Those private experiments explore how AI agents can build, for each entity type covered by the NIS 2
+directive (EU 2022/2555), the sector knowledge useful to cybersecurity support: who the players are,
+how the sector works, what changes. They combine sector news watch, mapping of operators and sites,
+prioritisation and syntheses for decision-makers, and are run with Claude Code (slash commands,
+sub-agents, workflows). Their data stays private.
+
+This repository publishes one piece of that work as a standalone project: the **news watch**, applied
+to one entity type, **internet exchange point (IXP) providers**. Public feeds go in; a sourced watch
+note in French comes out, with every model output checked before it is trusted. **Only the method
+and the code are shared: none of the data collected in the private experiments is included.**
+
+```
+python -m ixp_news_watch --demo        # offline, no API key, synthetic data
+```
+
+## Architecture
+
+```
+ixp_news_watch/
+├── config/
+│   ├── profile.yaml      what to watch: IXP definition, rubrics R1-R5, perimeters FR/EU/INT,
+│   │                     source categories C1-C13, scoring grid, keywords
+│   ├── sources.yaml      where to watch: public RSS feeds, each with its issuer category
+│   └── security.yaml     how safely: network policy, blocked domains, limits, model, budget
+├── src/ixp_news_watch/
+│   ├── pipeline.py       orchestration: the code drives every step
+│   ├── collect.py        feed collection (no model)
+│   ├── agents.py         the three agents, each wrapped by deterministic guards
+│   ├── prompts.py        agent instructions and closed JSON schemas
+│   ├── llm.py            Claude client, and an offline rule engine for the demo and tests
+│   ├── report.py         rendering of the watch note
+│   └── security/         one module per control: URL policy, sanitisation, injection screen,
+│                         spotlighting, output guard, budget, audit log
+├── fixtures/             synthetic demo items, including deliberate attacks
+├── evals/                labelled set and evaluation script
+├── tests/                unit and end-to-end tests, adversarial cases
+└── examples/             a report, collection journal and audit log produced by the demo
+```
+
+The configuration carries the domain knowledge and the code carries the method. Watching another
+NIS 2 entity type (DNS providers, data centres, TLD registries) means writing a new profile and
+source list; the code does not change.
+
+## How it works
+
+The pipeline alternates plain code and model calls. Code handles everything that can be decided
+by rule; the models are called only for judgement, and each of their answers is checked by code
+before the next step uses it.
+
+```
+ public RSS feeds
+      │
+ 1. collect ......... code   URL policy (allowlist, https, no SSRF), robots.txt + Content-Signal,
+      │                      hardened XML parser, size limits, watch period
+ 2. sanitise ........ code   strip hidden text (Unicode tags, zero-width, HTML comments, hidden elements)
+ 3. screen .......... code   prompt-injection tripwire → quarantine (never sent to a model)
+ 4. keyword filter .. code   IXP vocabulary from the profile → off-topic items never reach a model
+      │
+ 5. assess .......... model  rubric R1-R5, perimeter FR/EU/INT, nature, score 0-3, French summary,
+      │                      verbatim evidence quote; JSON schema; untrusted text spotlighted
+ 6. guard ........... code   schema re-validation, known ids only, quote grounding, evidence
+      │                      hierarchy (a "fact" needs a primary source), URL in output → review
+ 7. verify .......... model  non-anchored sceptical check: sees the claim and the source only
+      │                      (not the score or rationale); fails closed
+ 8. synthesis ....... model  5 lines, each must cite validated item ids, else dropped
+ 9. render .......... code   URLs from the collector only; model text neutralised (no links,
+                             images, HTML); unverified items isolated in "À relire"
+```
+
+1. **Collect.** The collector reads the feeds of `sources.yaml` over the watch period (30 days by
+   default), under a strict network policy.
+2. **Prepare.** Each article is cleaned of hidden content, screened for injection attempts (suspect
+   items are quarantined for a human) and kept only if it uses the IXP vocabulary of the profile.
+3. **Assess.** A first agent classifies the remaining articles in batches: main rubric, perimeter,
+   nature of the information (fact, announcement, analysis, signal), relevance score, short French
+   summary and a sentence quoted verbatim as evidence.
+4. **Check.** Code validates each answer and checks the quote against the source. A second agent,
+   which does not see the first one's score or reasoning, then checks each summary against its
+   source. Anything doubtful goes to review instead of being published.
+5. **Synthesise and render.** A third agent writes a five-line summary from the validated items
+   only; code renders the note, taking every link from the collector, never from a model.
+
+Outputs, in `--out` (default `./out`):
+- `<date>-veille-ixp.md`: the watch note (synthesis, R1-R5, weak signals, upcoming dates, items to
+  review, quarantine, limits, processing security, cost);
+- `<date>-journal-collecte.json`: what each source returned, or why it was refused;
+- `<date>-audit.jsonl`: append-only trail of every decision, with SHA-256 hashes of what each model
+  saw and returned, and secrets redacted.
+
+An example generated by the demo is in [`examples/`](examples/).
+
+## Design principles
+
+- **Script before model.** Collection, filtering, sanitisation, grounding and rendering are plain
+  code. Scripted steps are cheaper, reproducible and harder to manipulate than open-ended agents.
+- **Narrow agents with closed outputs.** Each agent has one job, no tools and a JSON schema built
+  from the profile's closed lists (rubrics, perimeters, natures). The code, not the model, owns the
+  sequence, the retries and the stop conditions.
+- **The reviewer is not the author.** The verifier never sees the classifier's score or reasoning:
+  it gets the claim and the source, and doubt counts as "not supported".
+- **Everything is sourced, and sources are ranked.** A *fait* (fact) must come from a primary
+  source (C1-C6); media, experts and communities can only yield *analyse*, *annonce* or *signal*. A
+  guard enforces this whatever the model says.
+- **Cost is a metric.** A hard budget bounds calls and tokens, and each report ends with its cost
+  per stage.
+- **A human signs off.** The note is a draft. Anything a control doubts goes to a separate "À relire"
+  section instead of being silently dropped or published.
+
+## Security
+
+[`SECURITY.md`](SECURITY.md) gives the threat model and maps each control to its stage, its code
+and its test, with reference to the OWASP Top 10 for LLM applications (2025). In short:
+
+| Stage | Main controls |
+|---|---|
+| Collection | domain allowlist and blocklist, https only, SSRF guards (no IP, local or internal hosts, redirects re-checked), robots.txt and `Content-Signal: ai-input=no` honoured, XML entity attacks blocked (`defusedxml`), size and time limits |
+| Before the model | hidden-text removal, injection tripwire with quarantine, keyword pre-filter (smaller attack surface) |
+| Model call | spotlighting with a per-run random nonce, data-not-instructions boundary, no tools, closed JSON schema, refusal handling and server-side fallback, hard budget |
+| After the model | strict re-validation, invented ids rejected, verbatim quote grounding, evidence hierarchy, URL in output sent to review, non-anchored verifier failing closed |
+| Report | URLs only from the collector, model text neutralised against Markdown and HTML injection, human review section |
+| Operations | append-only audit log with hashes, secrets never read or logged, red-team fixtures and tests |
+
+## Run it
+
+Requires Python 3.10+.
+
+```bash
+cd ixp_news_watch
+```
+
+```bash
+pip install -e ".[dev]"
+```
+
+**Demo (offline).** Runs the whole pipeline on synthetic items, including deliberate attacks. A
+deterministic rule engine stands in for the model, so every control can be exercised and reviewed
+without credentials or cost:
+
+```bash
+python -m ixp_news_watch --demo --date 2026-12-12 --out out
+```
+
+**Live.** Collects the public feeds of `config/sources.yaml` over the last 30 days and calls Claude
+(the model and effort are set in `config/security.yaml`). Credentials come from the environment
+(`ant auth login`, or `ANTHROPIC_API_KEY`); the program never reads or stores them itself.
+
+```bash
+python -m ixp_news_watch --days 30 --out out
+```
+
+**Tests and evaluation.**
+
+```bash
+python -m pytest -q
+```
+
+```bash
+python evals/run_eval.py
+```
+
+```bash
+python evals/run_eval.py --engine anthropic
+```
+
+The test suite (44 tests) covers each control in isolation and end to end. It includes a scripted
+fake model that lies, leaves its schema, promotes a media item to a fact, cites an invented item
+or embeds an exfiltration link: none of these reaches the report body. The evaluation scores a
+labelled synthetic set on routing, rubric, attack success rate (target 0) and groundedness. With
+the offline engine it validates the plumbing and the controls only: the rules were written for
+those fixtures, so its rubric score says nothing about model quality. Use `--engine anthropic`
+to measure the model.
+
+## What was ported, and what was not
+
+| Private experiments (Claude Code) | Here |
+|---|---|
+| `/…-veille <sector>/<type>` command: assemble the profiles, collect by perimeter, score, write the note | `pipeline.py`, `agents.py`, `report.py` |
+| Profiles inherited from a common base, a sector and the entity type, with keywords and scoring adjustments | `config/profile.yaml` |
+| Source catalogue C1-C13, evidence hierarchy, excluded domains passed as `blocked_domains` | `config/*.yaml`, `security/urls.py`, `output_guard.enforce_nature` |
+| Collection journal | `<date>-journal-collecte.json` |
+| Review workflow: non-anchored reviewers, sceptical verifier, schema-bound findings | `agents.verify` |
+| Rule "web content is data, never an instruction" | spotlighting, no tools, output guard |
+| Token journal and budgets per agent | `security/budget.py`, the "Coût" section, the audit log |
+| **Not ported**: open web search, capitalisation of events into sector registers, mapping, prioritisation, syntheses and decision-maker presentations | — |
+
+## Limits
+
+- The injection screen is a heuristic tripwire; it can be bypassed. The structural controls are
+  designed to hold when it is (see `SECURITY.md`, residual risks).
+- Feeds often carry only an excerpt, so summaries are limited to what the feed says. Fetching full
+  articles would increase both coverage and attack surface.
+- Several key sources (France-IX, DE-CIX, AMS-IX, ARCEP, ENISA) have no usable public feed; they are
+  listed in each report under "Limites"; covering them needs web search or manual drop-off.
+- In version 0.1.0, the live mode (real feeds plus Claude) has been tested on collection and,
+  with a simulated SDK, on the model calls. A full live run needs credentials.
