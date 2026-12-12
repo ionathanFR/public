@@ -167,14 +167,25 @@ before any network call if a stage has no model.
 python -m ixp_news_watch --days 30 --out out --model assess=<provider>:<model id> --model verify=<provider>:<other model id> --model synthesis=<provider>:<model id>
 ```
 
-`--model all=<provider>:<model id>` assigns one model to every stage. Credentials are read from the
-environment by the provider's SDK; the program never reads, stores or logs them itself.
+`--model all=<provider>:<model id>` assigns one model to every stage. Credentials come from the
+environment only; the program never stores or logs them.
 
 **Providers.** Each provider is an adapter in `src/ixp_news_watch/providers/` that implements the
 `LLMClient` interface (a system prompt, a user prompt and a JSON schema in, validated JSON out). The
 core and the demo need no provider SDK; each adapter is an optional extra
 (`pip install -e ".[<provider>]"`), and its options go under `llm.providers.<provider>` in
-`config/security.yaml`. One adapter is included so far. Adding a provider means writing one adapter
+`config/security.yaml`. Four adapters are included:
+
+| Provider | Extra | Credential (environment) | Options |
+|---|---|---|---|
+| `anthropic` | `.[anthropic]` | `ANTHROPIC_API_KEY` | `effort`, `refusal_fallback` |
+| `google` | `.[google]` | `GOOGLE_API_KEY` or `GEMINI_API_KEY` | `thinking_budget` |
+| `mistral` | `.[mistral]` | `MISTRAL_API_KEY` | none |
+| `openai` | `.[openai]` | `OPENAI_API_KEY` | `reasoning_effort` |
+
+All four call the provider with no tools and a JSON schema, turn refusals and truncated output into
+errors that the pipeline handles fail-closed, and count tokens against the shared budget. Adding a
+provider means writing one adapter
 and registering it in `llm.ADAPTERS`; nothing else changes, and every control around the model
 applies to it. The core tests run against a fake provider; each adapter has its own tests.
 
@@ -192,7 +203,7 @@ python evals/run_eval.py
 python evals/run_eval.py --model all=<provider>:<model id>
 ```
 
-The test suite (54 tests, run in CI with the evaluation and a dependency audit) covers each control in isolation and end to end. It includes a scripted
+The test suite (70 tests, run in CI with the evaluation and a dependency audit) covers each control in isolation and end to end. It includes a scripted
 fake model that lies, leaves its schema, promotes a media item to a fact, cites an invented item
 or embeds an exfiltration link: none of these reaches the report body. The evaluation scores a
 labelled synthetic set on routing, rubric, attack success rate (target 0) and groundedness. With
