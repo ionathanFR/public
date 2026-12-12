@@ -1,11 +1,12 @@
-"""The Anthropic client is tested against a fake SDK object: request shape and failure handling."""
+"""Model selection (user-specified, no default) and the Anthropic adapter, tested against a fake SDK."""
 
 import json
 from types import SimpleNamespace as NS
 
 import pytest
 
-from ixp_news_watch.llm import AnthropicClient, LLMError, LLMRefusal, api_schema
+from ixp_news_watch.llm import ConfigError, LLMError, LLMRefusal, build_llm
+from ixp_news_watch.providers.anthropic_api import AnthropicClient, api_schema
 from ixp_news_watch.security.budget import Budget
 
 
@@ -21,7 +22,7 @@ class FakeMessages:
 
 def make_client(monkeypatch, response, fallback=True):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-not-a-real-key")
-    c = AnthropicClient("claude-opus-5-5", "medium", fallback, Budget(10, 10**6, 10**6))
+    c = AnthropicClient("model-a", Budget(10, 10**6, 10**6), effort="medium", refusal_fallback=fallback)
     fake = FakeMessages(response)
     c._client = NS(messages=fake, beta=NS(messages=fake))
     return c, fake
@@ -30,7 +31,7 @@ def make_client(monkeypatch, response, fallback=True):
 def resp(stop_reason="end_turn", text='{"supported": true, "reason": "ok"}', category=None):
     return NS(stop_reason=stop_reason, stop_details=NS(category=category),
               content=[NS(type="text", text=text)], usage=NS(input_tokens=100, output_tokens=20),
-              model="claude-opus-5-5")
+              model="model-a")
 
 
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["supported", "reason"],
@@ -72,21 +73,50 @@ def test_api_schema_keeps_enums():
     assert api_schema(s) == {"type": "string", "enum": ["R1"]}
 
 
-def test_each_stage_gets_its_own_model(monkeypatch):
-    from ixp_news_watch.llm import build_llm
+LLM_CFG = {"providers": {"anthropic": {"refusal_fallback": False}}}
 
+
+@pytest.mark.parametrize("stages, overrides", [
+    ({}, None),                                                      # nothing chosen
+    ({"assess": "anthropic:model-a", "verify": None}, None),         # one stage missing
+    ({}, {"all": "model-a"}),                                        # provider missing
+    ({}, {"all": "unknown-provider:model-a"}),                       # unknown provider
+    ({}, {"verifyy": "anthropic:model-a"}),                          # unknown stage
+])
+def test_no_default_model(monkeypatch, stages, overrides):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-not-a-real-key")
+    with pytest.raises(ConfigError):
+        build_llm({**LLM_CFG, "stages": stages}, Budget(10, 10**6, 10**6), overrides)
+
+
+def test_live_run_without_models_fails_before_any_network_call(tmp_path):
+    from ixp_news_watch.pipeline import run
+    with pytest.raises(ConfigError):
+        run(demo=False, out_dir=tmp_path)
+
+
+def test_each_stage_gets_its_own_model(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-not-a-real-key")
     budget = Budget(10, 10**6, 10**6)
-    router = build_llm({"models": {"assess": "claude-opus-5-5", "verify": "claude-sonnet-5-5",
-                                   "synthesis": "claude-opus-5-5"},
-                        "effort": "medium", "refusal_fallback": False}, budget)
+    router = build_llm({**LLM_CFG, "stages": {}}, budget,
+                       {"all": "anthropic:model-a", "verify": "anthropic:model-b"})
     fakes = {}
     for stage, client in router.clients.items():
         fake = fakes.setdefault(client.model, FakeMessages(resp()))
         client._client = NS(messages=fake, beta=NS(messages=fake))
     router.complete_json("assess", "s", "u", SCHEMA, 100)
     router.complete_json("verify", "s", "u", SCHEMA, 100)
-    assert fakes["claude-opus-5-5"].calls[0]["model"] == "claude-opus-5-5"
-    assert fakes["claude-sonnet-5-5"].calls[0]["model"] == "claude-sonnet-5-5"
+    assert fakes["model-a"].calls[0]["model"] == "model-a"
+    assert fakes["model-b"].calls[0]["model"] == "model-b"
     assert router.clients["assess"] is router.clients["synthesis"]  # one client per model
     assert budget.calls == 2  # the budget is shared across models
+
+
+def test_same_model_for_author_and_verifier_is_reported(tmp_path, monkeypatch):
+    from ixp_news_watch.pipeline import run
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-not-a-real-key")
+    router = build_llm({**LLM_CFG, "stages": {}}, Budget(60, 10**6, 10**6), {"all": "anthropic:model-a"})
+    offline = __import__("ixp_news_watch.llm", fromlist=["OfflineClient"]).OfflineClient(router.clients["assess"].budget)
+    router.clients = {k: offline for k in router.clients}  # same object for every stage
+    res = run(demo=True, out_dir=tmp_path, llm=router)
+    assert "même modèle" in res.report_md

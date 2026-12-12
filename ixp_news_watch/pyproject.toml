@@ -9,13 +9,14 @@ description = "Agentic, security-hardened NIS 2 news watch on internet exchange 
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-    "anthropic>=2.0",
     "pyyaml>=6.0",
     "defusedxml>=0.7",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+# One extra per provider adapter; install the one(s) you use.
+anthropic = ["anthropic>=2.0"]
+dev = ["pytest>=8", "anthropic>=2.0"]
 
 [project.scripts]
 ixp-news-watch = "ixp_news_watch.cli:main"

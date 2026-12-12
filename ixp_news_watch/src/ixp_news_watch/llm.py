@@ -1,16 +1,16 @@
-"""Model access layer.
+"""Model access layer, independent of any provider.
 
-Two implementations behind one interface:
-- AnthropicClient: Claude through the official SDK, with structured outputs (JSON schema),
-  no tools (least privilege), refusal handling and the server-side refusal fallback;
+- LLMClient: the interface every agent uses (a JSON answer to a system + user prompt);
+- StageRouter / build_llm: one model per stage, chosen by the user as "<provider>:<model id>";
+  no model is chosen by default;
+- provider adapters live in providers/ (one per provider API);
 - OfflineClient: a deterministic rule-based stand-in used by `--demo` and the tests,
   so that the whole pipeline (and every security control around the model) can be run
-  and reviewed without an API key. It is NOT a model and is labelled as such in reports.
+  and reviewed without credentials. It is NOT a model and is labelled as such in reports.
 """
 
 from __future__ import annotations
 
-import copy
 import json
 import re
 from dataclasses import dataclass
@@ -42,62 +42,6 @@ class LLMClient(Protocol):
                       context: dict | None = None) -> LLMResult: ...
 
 
-# Keywords the API's structured outputs may not accept; they stay enforced by our own guard.
-_UNSUPPORTED = {"minimum", "maximum", "maxLength", "minLength", "maxItems", "minItems"}
-
-
-def api_schema(schema: Any) -> Any:
-    if isinstance(schema, dict):
-        return {k: api_schema(v) for k, v in schema.items() if k not in _UNSUPPORTED}
-    if isinstance(schema, list):
-        return [api_schema(v) for v in schema]
-    return copy.deepcopy(schema)
-
-
-class AnthropicClient:
-    def __init__(self, model: str, effort: str, refusal_fallback: bool, budget: Budget) -> None:
-        import anthropic  # imported lazily: the demo runs without the SDK configured
-
-        # Credentials come from the environment (ANTHROPIC_API_KEY or `ant auth login`);
-        # they are never read, stored or logged by this program.
-        self._client = anthropic.Anthropic()
-        self.model = model
-        self.effort = effort
-        self.refusal_fallback = refusal_fallback
-        self.budget = budget
-        self.name = f"anthropic:{model}"
-
-    def complete_json(self, stage, system, user, schema, max_tokens, context=None) -> LLMResult:
-        self.budget.before_call(stage)
-        kwargs: dict[str, Any] = dict(
-            model=self.model,
-            max_tokens=max_tokens,
-            system=system,
-            messages=[{"role": "user", "content": user}],
-            output_config={"effort": self.effort,
-                           "format": {"type": "json_schema", "schema": api_schema(schema)}},
-            # No `tools`: the agents can read and answer, never act.
-        )
-        if self.refusal_fallback:
-            resp = self._client.beta.messages.create(
-                betas=["server-side-fallback-2026-07-01"], fallbacks="default", **kwargs)
-        else:
-            resp = self._client.messages.create(**kwargs)
-        self.budget.record(stage, resp.usage.input_tokens, resp.usage.output_tokens)
-
-        if resp.stop_reason == "refusal":
-            cat = getattr(getattr(resp, "stop_details", None), "category", None)
-            raise LLMRefusal(f"model declined at stage {stage} (category={cat})")
-        if resp.stop_reason == "max_tokens":
-            raise LLMError(f"output truncated at stage {stage} (max_tokens)")
-        text = next((b.text for b in resp.content if b.type == "text"), "")
-        try:
-            data = json.loads(text)
-        except json.JSONDecodeError as e:
-            raise LLMError(f"invalid JSON at stage {stage}: {e}") from e
-        return LLMResult(data, resp.usage.input_tokens, resp.usage.output_tokens, resp.model)
-
-
 class StageRouter:
     """Route each pipeline stage to its own client (model or provider), behind one interface."""
 
@@ -112,17 +56,56 @@ class StageRouter:
         return client.complete_json(stage, system, user, schema, max_tokens, context)
 
 
-def build_llm(llm_cfg: dict, budget: Budget) -> StageRouter:
-    """One Anthropic client per configured stage, sharing the same budget."""
-    models: dict[str, str] = llm_cfg["models"]
-    cache: dict[str, AnthropicClient] = {}
+class ConfigError(ValueError):
+    pass
+
+
+STAGES = ("assess", "verify", "synthesis")
+
+
+def _adapters() -> dict:
+    # Provider adapters, imported lazily so that the demo needs no provider SDK.
+    # To add a provider: write a class implementing LLMClient in providers/, register it here.
+    from .providers.anthropic_api import AnthropicClient
+    return {"anthropic": AnthropicClient}
+
+
+def parse_model_spec(spec: str | None, stage: str) -> tuple[str, str]:
+    if not spec or ":" not in spec:
+        raise ConfigError(
+            f"no model given for stage '{stage}'. There is no default: set llm.stages.{stage} in "
+            f"config/security.yaml, or pass --model {stage}=<provider>:<model id> "
+            f"(--model all=... sets every stage).")
+    provider, model = spec.split(":", 1)
+    if not model.strip():
+        raise ConfigError(f"empty model id for stage '{stage}'")
+    return provider.strip(), model.strip()
+
+
+def build_llm(llm_cfg: dict, budget: Budget, overrides: dict[str, str] | None = None) -> StageRouter:
+    """Build one client per stage from user-specified "<provider>:<model>" specs, sharing one budget."""
+    specs = dict(llm_cfg.get("stages") or {})
+    for stage, spec in (overrides or {}).items():
+        if stage == "all":
+            specs.update({s: spec for s in STAGES})
+        elif stage in STAGES:
+            specs[stage] = spec
+        else:
+            raise ConfigError(f"unknown stage '{stage}' (expected one of {STAGES} or 'all')")
+    adapters = _adapters()
+    cache: dict[str, LLMClient] = {}
     clients: dict[str, LLMClient] = {}
-    for stage, model in models.items():
-        if model not in cache:
-            cache[model] = AnthropicClient(model, llm_cfg["effort"], llm_cfg["refusal_fallback"], budget)
-        clients[stage] = cache[model]
-    default = clients.get("assess") or next(iter(clients.values()))
-    return StageRouter(clients, default)
+    for stage in STAGES:
+        provider, model = parse_model_spec(specs.get(stage), stage)
+        if provider not in adapters:
+            raise ConfigError(f"unknown provider '{provider}' for stage '{stage}' "
+                              f"(available adapters: {sorted(adapters)})")
+        key = f"{provider}:{model}"
+        if key not in cache:
+            options = (llm_cfg.get("providers") or {}).get(provider) or {}
+            cache[key] = adapters[provider](model, budget, **options)
+        clients[stage] = cache[key]
+    return StageRouter(clients, clients["assess"])
 
 
 class OfflineClient:
