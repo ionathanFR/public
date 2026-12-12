@@ -1,7 +1,7 @@
 """Heuristic prompt-injection screening (before any model call).
 
 This is a *tripwire*, not a defence on its own: a determined attacker can phrase an
-injection that no regex catches. The real defences are structural (see SECURITY.md):
+injection that no regex catches. The main defences are structural (see SECURITY.md):
 untrusted text is delimited, the agents have no tools, outputs are schema-checked and
 grounded. The screen exists so that obvious attempts are (1) kept away from the model,
 (2) surfaced to a human, and (3) counted, which tells the operator a source is hostile.

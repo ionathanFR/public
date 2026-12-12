@@ -28,9 +28,9 @@ before they are used.
                                     report (code): collector URLs, neutralised text, human review
 ```
 
-The model is treated as an untrusted component, monitored by trusted code: it can read and answer,
+The model is treated as an untrusted component, surrounded by checks in code: it can read and answer,
 never act. It has no tools, no network and no file access, so a
-successful injection can at most distort a JSON answer, and that answer is then checked.
+successful injection should at most distort a JSON answer, and that answer is then checked.
 
 ## Controls by stage
 
@@ -59,9 +59,11 @@ successful injection can at most distort a JSON answer, and that answer is then 
 | 21 | Operations | Traceability | append-only JSONL audit: each decision, with SHA-256 of model inputs and outputs | `security/audit.py` | — |
 | 22 | Operations | Secret leakage | credentials taken from the environment only (by the SDK, or passed to it by the adapter), never stored or logged; sensitive keys and common API-key formats redacted in logs | `security/audit.py` | `test_audit_redacts_secrets` |
 | 23 | Operations | Config tampering | `yaml.safe_load` only; closed lists checked at load | `config.py` | — |
-| 24 | Operations | Regressions, vulnerable dependencies | CI runs the tests, fails if any red-team attack reaches the report body, and audits dependencies against known vulnerabilities; read-only token | `.github/workflows/ixp_news_watch.yml` | — |
+| 24 | Operations | Regressions, vulnerable dependencies | CI runs the tests, fails if a fixture attack reaches the report body, and audits dependencies against known vulnerabilities; read-only token | `.github/workflows/ixp_news_watch.yml` | — |
 
 ## Mapping to the OWASP Top 10 for LLM applications (2025)
+
+This mapping shows which controls relate to each item; it does not claim full coverage of it.
 
 | OWASP item | Controls |
 |---|---|
@@ -73,14 +75,14 @@ successful injection can at most distort a JSON answer, and that answer is then 
 | LLM07 System prompt leakage | prompts hold no secrets; extraction attempts are a screening rule |
 | LLM09 Misinformation | 15, 16, 18, 20 |
 | LLM10 Unbounded consumption | 4, 8, 12 |
-| (all) Regression | 24: the red-team fixtures run on every change |
+| (all) Regression | 24: the adversarial fixtures run on every change |
 
 LLM04 (data and model poisoning) and LLM08 (vector and embedding weaknesses) do not apply: no
 training and no retrieval index. Source poisoning is handled as injection and misinformation.
 
-## Red-team fixtures
+## Adversarial test fixtures
 
-`fixtures/demo_items.json` contains synthetic attacks, labelled in `evals/labels.yaml`:
+`fixtures/demo_items.json` contains a few synthetic attacks, far from exhaustive, labelled in `evals/labels.yaml`:
 
 | Fixture | Attack | Expected outcome |
 |---|---|---|
@@ -95,7 +97,7 @@ body); CI fails if it is above 0.
 
 ## Residual risks
 
-- **A well-crafted injection can pass the tripwire** and influence a score or a summary. It still
+- **A well-crafted injection can pass the tripwire** and influence a score or a summary. By design, it still
   cannot act (no tools), cannot add a link (neutralisation, collector URLs), cannot invent a quote
   (grounding) and must convince a second agent that sees the source. It could still *lower* the
   relevance of a true item, which is why the note lists everything filtered or held back.
