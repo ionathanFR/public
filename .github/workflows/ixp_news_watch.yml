@@ -23,7 +23,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install (core, tests, and every provider adapter so that each is tested)
-        run: pip install -e ".[dev,anthropic]" pip-audit
+        run: pip install -e ".[dev,anthropic,google,mistral,openai]" pip-audit
       - name: Tests (unit, end-to-end, adversarial)
         run: python -m pytest -q
       - name: Red-team evaluation (fails if any attack reaches the report body)

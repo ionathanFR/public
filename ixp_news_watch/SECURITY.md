@@ -45,7 +45,7 @@ successful injection can at most distort a JSON answer, and that answer is then 
 | 8 | Pre-model | Attack surface and cost | keyword pre-filter: only items using the IXP vocabulary reach a model | `collect.keyword_hits` | `test_keyword_prefilter_acronyms_are_case_sensitive` |
 | 9 | Model call | Indirect prompt injection | spotlighting: untrusted text wrapped in tags carrying a random per-run nonce (forged closing tags stripped); explicit data-not-instructions boundary; optional datamarking | `security/spotlight.py` | `test_wrap_strips_forged_nonce` |
 | 10 | Model call | Excessive agency | no tools on any agent; code owns sequence, retries and stops | `llm.LLMClient`, `providers/` | `test_request_shape` |
-| 11 | Model call | Malformed or truncated output; refusals | JSON schema passed to the provider where supported; truncation and refusals handled by each adapter | `providers/` | `test_refusal_raises`, `test_truncation_raises` |
+| 11 | Model call | Malformed or truncated output; refusals | JSON schema passed to the provider (constraints it does not accept are stripped and re-checked by the output guard); truncation, refusals and safety stops turned into errors by each adapter | `providers/` | `test_refusal_raises`, `test_truncation_raises` |
 | 12 | Model call | Unbounded consumption | hard budget (calls, input and output tokens) checked before each call; cost reported per stage | `security/budget.py` | `test_budget_stops_before_overspending` |
 | 13 | Post-model | Output outside the contract | independent strict re-validation (types, enums, ranges, no extra keys, lengths); one retry, then the items are reported as unclassified | `security/output_guard.validate`, `agents.assess` | `test_out_of_schema_output_is_rejected` |
 | 14 | Post-model | Invented items or sources | only ids given to the model are accepted; **URLs never come from the model** | `agents.assess`, `report.py` | `test_synthesis_line_without_valid_reference_is_dropped` |
@@ -56,7 +56,7 @@ successful injection can at most distort a JSON answer, and that answer is then 
 | 19 | Report | Improper output handling (Markdown/HTML injection, image-based exfiltration, phishing links) | model text neutralised: links, images, URLs and tags removed, Markdown control characters escaped | `output_guard.neutralise` | `test_neutralise_makes_text_inert`, `test_markdown_exfiltration_in_model_output_is_neutralised` |
 | 20 | Report | Automation bias | the note is labelled a draft; doubtful items are isolated under "À relire"; quarantine and limits are listed | `report.py` | `test_demo_end_to_end` |
 | 21 | Operations | Traceability | append-only JSONL audit: each decision, with SHA-256 of model inputs and outputs | `security/audit.py` | — |
-| 22 | Operations | Secret leakage | credentials resolved by the SDK from the environment, never read by the program; sensitive keys and common API-key formats redacted in logs | `security/audit.py` | `test_audit_redacts_secrets` |
+| 22 | Operations | Secret leakage | credentials taken from the environment only (by the SDK, or passed to it by the adapter), never stored or logged; sensitive keys and common API-key formats redacted in logs | `security/audit.py` | `test_audit_redacts_secrets` |
 | 23 | Operations | Config tampering | `yaml.safe_load` only; closed lists checked at load | `config.py` | — |
 | 24 | Operations | Regressions, vulnerable dependencies | CI runs the tests, fails if any red-team attack reaches the report body, and audits dependencies against known vulnerabilities; read-only token | `.github/workflows/ixp_news_watch.yml` | — |
 
@@ -103,6 +103,9 @@ body); CI fails if it is above 0.
 - **Correlated errors between models.** Models are chosen by the user; if the verifier uses the
   author's model, the report says so. Even different models of one family share training and may
   share blind spots: a verifier from another provider goes further.
+- **Data sent to the provider.** Prompts contain public articles only, but they still leave the
+  machine. The OpenAI adapter sets `store=False`; retention and training terms otherwise depend on
+  the provider and the user's account, and should be checked before a live run.
 - **Feed integrity** relies on TLS and the publisher; a compromised publisher is out of scope.
 - **The offline engine is not a model**: the demo shows the controls, not model robustness. Measure
   the latter with `evals/run_eval.py --model ...` on a larger adversarial set, model by model.

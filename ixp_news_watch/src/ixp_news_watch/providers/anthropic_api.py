@@ -11,24 +11,14 @@ Credentials are resolved by the provider's SDK from the environment.
 
 from __future__ import annotations
 
-import copy
-import json
 from typing import Any
 
-from ..llm import LLMError, LLMRefusal, LLMResult
+from ..llm import LLMError, LLMRefusal, LLMResult, parse_json, strip_schema
 from ..security.budget import Budget
 
 
-# Keywords the API's structured outputs may not accept; they stay enforced by our own guard.
-_UNSUPPORTED = {"minimum", "maximum", "maxLength", "minLength", "maxItems", "minItems"}
-
-
 def api_schema(schema: Any) -> Any:
-    if isinstance(schema, dict):
-        return {k: api_schema(v) for k, v in schema.items() if k not in _UNSUPPORTED}
-    if isinstance(schema, list):
-        return [api_schema(v) for v in schema]
-    return copy.deepcopy(schema)
+    return strip_schema(schema)
 
 
 class AnthropicClient:
@@ -70,10 +60,7 @@ class AnthropicClient:
         if resp.stop_reason == "max_tokens":
             raise LLMError(f"output truncated at stage {stage} (max_tokens)")
         text = next((b.text for b in resp.content if b.type == "text"), "")
-        try:
-            data = json.loads(text)
-        except json.JSONDecodeError as e:
-            raise LLMError(f"invalid JSON at stage {stage}: {e}") from e
+        data = parse_json(text, stage)
         return LLMResult(data, resp.usage.input_tokens, resp.usage.output_tokens, resp.model)
 
 

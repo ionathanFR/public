@@ -16,6 +16,9 @@ dependencies = [
 [project.optional-dependencies]
 # One extra per provider adapter; install the one(s) you use.
 anthropic = ["anthropic>=2.0"]
+google = ["google-genai>=3.0"]
+mistral = ["mistralai>=3.0"]
+openai = ["openai>=3.0"]
 dev = ["pytest>=8"]
 
 [project.scripts]

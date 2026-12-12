@@ -43,6 +43,26 @@ class LLMClient(Protocol):
                       context: dict | None = None) -> LLMResult: ...
 
 
+# JSON Schema keywords some providers' structured-output modes reject. Adapters may strip them
+# before sending: the output guard still enforces the full schema on every answer.
+CONSTRAINT_KEYWORDS = frozenset({"minimum", "maximum", "maxLength", "minLength", "maxItems", "minItems"})
+
+
+def strip_schema(schema: Any, drop: frozenset[str] = CONSTRAINT_KEYWORDS) -> Any:
+    if isinstance(schema, dict):
+        return {k: strip_schema(v, drop) for k, v in schema.items() if k not in drop}
+    if isinstance(schema, list):
+        return [strip_schema(v, drop) for v in schema]
+    return schema
+
+
+def parse_json(text: str, stage: str) -> Any:
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as e:
+        raise LLMError(f"invalid JSON at stage {stage}: {e}") from e
+
+
 class StageRouter:
     """Route each pipeline stage to its own client (model or provider), behind one interface."""
 
@@ -70,6 +90,9 @@ STAGES = ("assess", "verify", "synthesis")
 # and register it here.
 ADAPTERS: dict[str, str] = {
     "anthropic": "ixp_news_watch.providers.anthropic_api:AnthropicClient",
+    "google": "ixp_news_watch.providers.google_genai:GoogleClient",
+    "mistral": "ixp_news_watch.providers.mistral_api:MistralClient",
+    "openai": "ixp_news_watch.providers.openai_api:OpenAIClient",
 }
 
 
