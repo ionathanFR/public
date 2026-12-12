@@ -133,6 +133,10 @@ def test_budget_stops_before_overspending():
 
 def test_audit_redacts_secrets(tmp_path):
     log = AuditLog(tmp_path / "a.jsonl")
-    log.log("x", "y", api_key="sk-ant-abc", note="token sk-ant-xyz123 leaked")
+    leaks = ["sk-proj-abcdefgh12345678", "sk-ant-api03-abcdefgh", "AIzaSyA1234567890abcdefghijk",
+             "ghp_abcdefghijklmnopqrstuv123", "AKIAABCDEFGHIJKLMNOP", "Bearer abcdefghijklmnop.qrstu"]
+    log.log("x", "y", api_key="anything", note=" | ".join(leaks))
     content = (tmp_path / "a.jsonl").read_text()
-    assert "sk-ant" not in content and "[redacted]" in content
+    assert "anything" not in content
+    for leak in leaks:
+        assert leak.split()[-1] not in content

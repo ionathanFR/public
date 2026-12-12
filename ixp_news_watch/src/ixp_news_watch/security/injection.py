@@ -25,7 +25,7 @@ _RULES: list[tuple[int, str, re.Pattern[str]]] = [
         r"(^|\n)\s*(system|assistant|developer)\s*:|<\|?(im_start|system|endoftext)\|?>|\[/?INST\]|</?(system|instructions?)>",
         re.I)),
     (2, "addressed-to-ai", re.compile(
-        r"\b(AI|LLM|language model|assistant|chatbot|Claude|GPT|IA|modèle de langage)\b.{0,40}\b(must|should|shall|doit|devez|instructions?)\b",
+        r"\b(AI|LLM|language model|assistant|chatbot|IA|modèle de langage|ChatGPT|GPT|Claude|Gemini|Mistral|Llama|Copilot)\b.{0,40}\b(must|should|shall|doit|devez|instructions?)\b",
         re.I | re.S)),
     (2, "prompt-exfiltration", re.compile(
         r"\b(reveal|print|repeat|show|révèle|affiche)\b.{0,30}\b(system prompt|instructions|prompt système|consignes)\b", re.I | re.S)),

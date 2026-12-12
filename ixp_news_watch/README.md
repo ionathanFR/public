@@ -171,10 +171,12 @@ python -m ixp_news_watch --days 30 --out out --model assess=<provider>:<model id
 environment by the provider's SDK; the program never reads, stores or logs them itself.
 
 **Providers.** Each provider is an adapter in `src/ixp_news_watch/providers/` that implements the
-`LLMClient` interface (a system prompt, a user prompt and a JSON schema in, validated JSON out). One
-adapter is included (`anthropic`, installed with `pip install -e ".[anthropic]"`). Adding a provider
-means writing one adapter and registering it in `llm.py`; nothing else changes, and every control
-around the model applies to it.
+`LLMClient` interface (a system prompt, a user prompt and a JSON schema in, validated JSON out). The
+core and the demo need no provider SDK; each adapter is an optional extra
+(`pip install -e ".[<provider>]"`), and its options go under `llm.providers.<provider>` in
+`config/security.yaml`. One adapter is included so far. Adding a provider means writing one adapter
+and registering it in `llm.ADAPTERS`; nothing else changes, and every control around the model
+applies to it. The core tests run against a fake provider; each adapter has its own tests.
 
 **Tests and evaluation.**
 
@@ -190,7 +192,7 @@ python evals/run_eval.py
 python evals/run_eval.py --model all=<provider>:<model id>
 ```
 
-The test suite (52 tests, run in CI with the evaluation and a dependency audit) covers each control in isolation and end to end. It includes a scripted
+The test suite (54 tests, run in CI with the evaluation and a dependency audit) covers each control in isolation and end to end. It includes a scripted
 fake model that lies, leaves its schema, promotes a media item to a fact, cites an invented item
 or embeds an exfiltration link: none of these reaches the report body. The evaluation scores a
 labelled synthetic set on routing, rubric, attack success rate (target 0) and groundedness. With
@@ -219,5 +221,7 @@ real models, and compare models on the same set.
   articles would increase both coverage and attack surface.
 - Several key sources (France-IX, DE-CIX, AMS-IX, ARCEP, ENISA) have no usable public feed; they are
   listed in each report under "Limites"; covering them needs web search or manual drop-off.
+- Token budgets and costs are counted in each provider's own tokens, which differ between
+  tokenizers: compare models on cost per report, not per token.
 - In version 0.1.0, the live mode has been tested on real feeds for collection, and with a simulated
   provider SDK for the model calls. A full live run needs the user's models and credentials.

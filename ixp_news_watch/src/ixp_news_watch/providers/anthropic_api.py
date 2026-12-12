@@ -1,7 +1,12 @@
 """Adapter for the Anthropic Messages API.
 
 Structured outputs (JSON schema), no tools (least privilege), refusal and truncation
-handling, optional server-side refusal fallback. The model id is always given by the user.
+handling. The model id is always given by the user.
+
+Options (config: llm.providers.anthropic):
+  effort            optional reasoning effort, for models that support it
+  refusal_fallback  optional server-side refusal fallback (beta), default false
+Credentials are resolved by the provider's SDK from the environment.
 """
 
 from __future__ import annotations

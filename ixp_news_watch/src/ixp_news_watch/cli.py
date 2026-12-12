@@ -18,7 +18,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, default=Path("out"), help="output directory (default ./out)")
     ap.add_argument("--model", action="append", default=[], metavar="STAGE=PROVIDER:MODEL",
                     help="model of a stage (assess, verify, synthesis, or all); required for a live run, "
-                         "no default. Example: --model all=anthropic:<model id>")
+                         "no default. Example: --model all=<provider>:<model id>")
     ap.add_argument("--date", help="run date YYYY-MM-DD (default today; useful for reproducible demos)")
     args = ap.parse_args(argv)
     now = datetime.fromisoformat(args.date).replace(tzinfo=timezone.utc) if args.date else None

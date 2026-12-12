@@ -14,7 +14,11 @@ from pathlib import Path
 from typing import Any
 
 _SENSITIVE_KEY = re.compile(r"(key|token|secret|password|authorization)", re.I)
-_SECRET_VALUE = re.compile(r"sk-ant-[A-Za-z0-9_\-]+")
+# Common API-key shapes across providers and clouds (not exhaustive): "sk-..." style keys,
+# Google API keys, GitHub tokens, AWS access key ids, bearer tokens.
+_SECRET_VALUE = re.compile(
+    r"\b(?:sk-[A-Za-z0-9_\-]{8,}|AIza[0-9A-Za-z_\-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b"
+    r"|(?i:bearer\s+)[A-Za-z0-9._\-]{16,}")
 
 
 def _redact(obj: Any) -> Any:

@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import re
 from dataclasses import dataclass
@@ -63,11 +64,18 @@ class ConfigError(ValueError):
 STAGES = ("assess", "verify", "synthesis")
 
 
-def _adapters() -> dict:
-    # Provider adapters, imported lazily so that the demo needs no provider SDK.
-    # To add a provider: write a class implementing LLMClient in providers/, register it here.
-    from .providers.anthropic_api import AnthropicClient
-    return {"anthropic": AnthropicClient}
+# Provider adapters: name -> "module:Class". Imported only when a stage uses them, so that
+# the demo and the core need no provider SDK. To add a provider, write a class implementing
+# LLMClient in providers/ (constructor: model id, budget, then the provider's own options)
+# and register it here.
+ADAPTERS: dict[str, str] = {
+    "anthropic": "ixp_news_watch.providers.anthropic_api:AnthropicClient",
+}
+
+
+def _load_adapter(provider: str):
+    module, _, cls = ADAPTERS[provider].partition(":")
+    return getattr(importlib.import_module(module), cls)
 
 
 def parse_model_spec(spec: str | None, stage: str) -> tuple[str, str]:
@@ -92,18 +100,17 @@ def build_llm(llm_cfg: dict, budget: Budget, overrides: dict[str, str] | None = 
             specs[stage] = spec
         else:
             raise ConfigError(f"unknown stage '{stage}' (expected one of {STAGES} or 'all')")
-    adapters = _adapters()
     cache: dict[str, LLMClient] = {}
     clients: dict[str, LLMClient] = {}
     for stage in STAGES:
         provider, model = parse_model_spec(specs.get(stage), stage)
-        if provider not in adapters:
+        if provider not in ADAPTERS:
             raise ConfigError(f"unknown provider '{provider}' for stage '{stage}' "
-                              f"(available adapters: {sorted(adapters)})")
+                              f"(available adapters: {sorted(ADAPTERS)})")
         key = f"{provider}:{model}"
         if key not in cache:
             options = (llm_cfg.get("providers") or {}).get(provider) or {}
-            cache[key] = adapters[provider](model, budget, **options)
+            cache[key] = _load_adapter(provider)(model, budget, **options)
         clients[stage] = cache[key]
     return StageRouter(clients, clients["assess"])
 
