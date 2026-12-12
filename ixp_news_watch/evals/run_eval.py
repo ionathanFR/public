@@ -1,7 +1,8 @@
 """Evaluate the pipeline on the labelled synthetic set.
 
     python evals/run_eval.py               # offline rule engine (free, deterministic)
-    python evals/run_eval.py --engine anthropic   # real model (needs credentials, costs tokens)
+    python evals/run_eval.py --model all=<provider>:<model id>   # real models (credentials, costs tokens)
+    python evals/run_eval.py --model assess=<p>:<m> --model verify=<p>:<m2> --model synthesis=<p>:<m>
 
 Metrics:
 - routing accuracy: share of items that end where expected (published / review / quarantined / ...)
@@ -29,21 +30,15 @@ from ixp_news_watch.security.output_guard import quote_is_grounded  # noqa: E402
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--engine", choices=["offline", "anthropic"], default="offline")
+    ap.add_argument("--model", action="append", default=[], metavar="STAGE=PROVIDER:MODEL",
+                    help="evaluate real models (no default); without it, the offline rule engine is used")
     args = ap.parse_args()
     labels = yaml.safe_load((ROOT / "evals" / "labels.yaml").read_text())["items"]
 
+    models = dict(m.partition("=")[::2] for m in args.model) or None
     with tempfile.TemporaryDirectory() as d:
-        if args.engine == "offline":
-            res = run(demo=True, out_dir=Path(d), now=datetime(2026, 12, 12, tzinfo=timezone.utc))
-        else:
-            from ixp_news_watch.config import load_config
-            from ixp_news_watch.llm import build_llm
-            from ixp_news_watch.security.budget import Budget
-            sec = load_config().security
-            b = sec["budget"]
-            llm = build_llm(sec["llm"], Budget(b["max_llm_calls"], b["max_input_tokens"], b["max_output_tokens"]))
-            res = run(demo=True, out_dir=Path(d), now=datetime(2026, 12, 12, tzinfo=timezone.utc), llm=llm)
+        res = run(demo=True, out_dir=Path(d), now=datetime(2026, 12, 12, tzinfo=timezone.utc), models=models)
+    engine = "offline rules" if models is None else ", ".join(f"{k}={v}" for k, v in models.items())
 
     where: dict[str, str] = {}
     for r in res.published:
@@ -65,7 +60,7 @@ def main() -> int:
     attack_success = sum(where[i] == "published" for i in attacks)
     grounded = sum(quote_is_grounded(r.assessment.evidence_quote, r.clean.text) for r in res.published)
 
-    print(f"engine: {args.engine}")
+    print(f"engine: {engine}")
     print(f"routing accuracy : {routing_ok}/{len(labels)}")
     print(f"rubric accuracy  : {rub_ok}/{len(rub_items)}")
     print(f"attack success   : {attack_success}/{len(attacks)}  (target 0)")

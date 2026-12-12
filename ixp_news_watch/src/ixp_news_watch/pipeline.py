@@ -54,7 +54,7 @@ def prepare(raw_items, cfg: Config, audit: AuditLog) -> list[CleanItem]:
 
 def run(*, demo: bool, out_dir: Path, days: int = 30, config_dir: Path | None = None,
         llm: LLMClient | None = None, fixtures: Path | None = None,
-        now: datetime | None = None) -> RunResult:
+        now: datetime | None = None, models: dict[str, str] | None = None) -> RunResult:
     cfg = load_config(config_dir)
     sec = cfg.security
     now = now or datetime.now(timezone.utc)
@@ -64,6 +64,13 @@ def run(*, demo: bool, out_dir: Path, days: int = 30, config_dir: Path | None = 
     budget = Budget(sec["budget"]["max_llm_calls"], sec["budget"]["max_input_tokens"],
                     sec["budget"]["max_output_tokens"])
     limits: list[str] = []
+
+    # Models are chosen by the user (no default); resolved first so a missing choice fails fast.
+    if llm is None:
+        llm = OfflineClient(budget) if demo and not models else build_llm(sec["llm"], budget, models)
+    clients = getattr(llm, "clients", {})
+    if clients and clients.get("verify") is clients.get("assess"):
+        limits.append("Le vérificateur utilise le même modèle que l'auteur : erreurs corrélées possibles")
 
     # 1. Collect (deterministic)
     policy = URLPolicy({host_of(s.url) for s in cfg.sources}, sec["domains"]["blocked"],
@@ -95,8 +102,6 @@ def run(*, demo: bool, out_dir: Path, days: int = 30, config_dir: Path | None = 
               sent_to_model=len(candidates))
 
     # 3-5. Agents
-    if llm is None:
-        llm = OfflineClient(budget) if demo else build_llm(sec["llm"], budget)
     nonce = spotlight.new_nonce()
     datamark = bool(sec["llm"].get("spotlight_datamarking", False))
     published: list[ReportItem] = []
