@@ -1,0 +1,33 @@
+# Security policy. Every control is enforced in code; see SECURITY.md for the threat model.
+
+network:
+  https_only: true
+  timeout_s: 15
+  max_bytes: 2000000            # per response
+  max_redirects: 3              # each hop is re-checked against the domain policy
+  respect_robots_txt: true
+  user_agent: "ixp-news-watch/0.1 (+research prototype)"
+
+domains:
+  # Domains never fetched nor cited (manipulative content, prompt injection, unreliable copies).
+  # The original project added one domain here after observing a prompt-injection attempt.
+  blocked: [cavac.at]
+  # In live mode, only hosts of config/sources.yaml are fetched (allowlist derived at runtime).
+  # Reserved test domains (RFC 2606) are accepted for the offline demo only.
+  demo_suffixes: [".example"]
+
+content:
+  max_chars_per_item: 6000       # after sanitisation; longer texts are truncated and flagged
+  injection_quarantine_threshold: 3   # heuristic risk score at or above which an item is quarantined
+
+llm:
+  model: claude-opus-5-5
+  effort: medium
+  # Server-side refusal fallback (beta). Set to false to send plain requests.
+  refusal_fallback: true
+  spotlight_datamarking: false   # interleave a marker in untrusted text (stronger, costs quality)
+
+budget:
+  max_llm_calls: 60
+  max_input_tokens: 400000
+  max_output_tokens: 80000

@@ -1,0 +1,52 @@
+# Public sources collected by the deterministic collector (RSS/Atom only in this version).
+# `category` is the category of the ISSUER (C1-C13), `perimeter` the default perimeter,
+# which the classification agent may override with the perimeter rules.
+# Feeds were checked to answer HTTP 200 with an RSS content type on 2026-12-12.
+# Broad feeds are fine: a keyword pre-filter drops off-topic items before any model call.
+
+sources:
+  - id: cert-fr-avis
+    name: "CERT-FR — avis et alertes"
+    url: https://cert.cyber.gouv.fr/feed/
+    category: C2
+    perimeter: FR
+  - id: ripe-labs
+    name: "RIPE Labs"
+    url: https://labs.ripe.net/rss/
+    category: C8
+    perimeter: EU
+  - id: linx-news
+    name: "LINX — news"
+    url: https://www.linx.net/feed/
+    category: C6
+    perimeter: EU
+  - id: apnic-blog
+    name: "APNIC Blog"
+    url: https://blog.apnic.net/feed/
+    category: C8
+    perimeter: INT
+  - id: univers-freebox
+    name: "Univers Freebox"
+    url: https://www.universfreebox.com/feed/
+    category: C8
+    perimeter: FR
+  - id: isoc-pulse
+    name: "Internet Society Pulse"
+    url: https://pulse.internetsociety.org/feed
+    category: C7
+    perimeter: INT
+  - id: cloudflare-blog
+    name: "Cloudflare Blog"
+    url: https://blog.cloudflare.com/rss/
+    category: C6
+    perimeter: INT
+
+# Sources from the original profile with no public feed found (kept for traceability,
+# reported in the "Limites" section of each report).
+not_collected:
+  - {name: "France-IX news", reason: "no public RSS feed found (2026-12-12)"}
+  - {name: "DE-CIX press releases", reason: "no public RSS feed found (2026-12-12)"}
+  - {name: "AMS-IX news", reason: "no public RSS feed found (2026-12-12)"}
+  - {name: "ARCEP", reason: "RSS endpoint answered HTTP 500 (2026-12-12)"}
+  - {name: "ENISA news", reason: "no public RSS feed found (2026-12-12)"}
+  - {name: "PeeringDB", reason: "terms reserve usage; not used in a public project"}

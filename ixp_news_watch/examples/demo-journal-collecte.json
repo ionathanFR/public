@@ -1,0 +1,14 @@
+[
+  {
+    "source": "miroir",
+    "item_id": "demo-blocked-domain",
+    "status": "refused",
+    "detail": "article refused by URL policy (cavac.at: blocked domain: cavac.at)"
+  },
+  {
+    "source": "media-fictif",
+    "item_id": "demo-plain-http",
+    "status": "refused",
+    "detail": "article refused by URL policy (media.example: plain http refused (https_only))"
+  }
+]

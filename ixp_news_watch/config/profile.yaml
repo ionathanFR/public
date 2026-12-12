@@ -1,0 +1,106 @@
+# Watch profile for the entity type "Internet exchange point provider" (NIS 2, Annex I, point 8).
+#
+# This file is the *configuration* of the pipeline: the agents receive the parts they need,
+# and the deterministic code enforces the closed lists (rubrics, perimeters, categories, natures).
+# It is a condensed, public port of the inheritance chain used in the private experiments:
+#   common NIS 2 base  ->  sector (digital infrastructure)  ->  entity type (IXP)
+# Only method and vocabulary are published here; no collected data.
+
+entity_type:
+  id: infrastructures-numeriques/ixp
+  label_fr: "Fournisseurs de points d'échange internet (IXP)"
+  definition: >-
+    NIS 2, Art. 6(18): a network facility which enables the interconnection of more than two
+    independent networks (autonomous systems), primarily for the purpose of facilitating the
+    exchange of internet traffic; it provides interconnection only for autonomous systems,
+    does not require internet traffic passing between any pair of participating autonomous
+    systems to pass through any third autonomous system, nor alter or otherwise interfere
+    with such traffic.
+  not_to_confuse_with:
+    - "the data centre hosting the IXP switches (another NIS 2 entity type)"
+    - "IXP participants (operators, content providers)"
+    - "Swiss hosting company nine.ch vs the French IXP Nine"
+
+# Rubrics structure the report. Exactly one main rubric per item.
+rubrics:
+  R1: {fr: "Marché et usages", scope: "players, mergers, offers and prices, traffic volumes, adoption, market studies"}
+  R2: {fr: "Technologies", scope: "protocols, architectures, software and hardware, technical standards, end of life"}
+  R3: {fr: "Vulnérabilités, cyberattaques, menaces et pannes", scope: "exploited vulnerabilities, attacker campaigns, incidents, outages and their causes (even non-malicious)"}
+  R4: {fr: "Cybersécurité et résilience", scope: "protective measures, doctrine and guides, certifications, good practices, continuity, lessons learned, exercises"}
+  R5: {fr: "Enjeux politiques, législatifs et réglementaires", scope: "laws and drafts, transposition, consultations, stakeholder positions, supervision, sanctions"}
+
+rubric_rules:
+  - "An incident is R3; the lesson learned or the measure it triggers is R4; the legislative reaction is R5."
+  - "A technical standard is R2; a security framework or certification scheme is R4."
+  - "A sanction or an authority inspection is R5."
+
+# Perimeters are a label, not a structure.
+perimeters:
+  FR: "France: French law, French authorities, entities established in France, French ecosystem"
+  EU: "EU law and institutions, other Member States, European players (UK, CH, NO as context)"
+  INT: "International standards (IETF, ISO), threats and incidents outside Europe, global communities"
+
+perimeter_rules:
+  - "A text or decision belongs to the territory where it applies."
+  - "A fact belongs to where it happens or where the entity concerned is established."
+  - "If several perimeters apply, take the closest: FR before EU before INT."
+  - "An INT item is kept only if it carries a transferable lesson (active threat, good practice, incident at a comparable peer)."
+
+# Source categories (C1-C13). The category is that of the ISSUER, not of the channel.
+categories:
+  C1: {fr: "Textes officiels et institutions", evidence: primary}
+  C2: {fr: "Autorités et agences cyber", evidence: primary}
+  C3: {fr: "Régulateurs et autorités sectoriels", evidence: primary}
+  C4: {fr: "Normalisation et certification", evidence: primary}
+  C5: {fr: "Vulnérabilités et renseignement sur la menace", evidence: primary_or_secondary}
+  C6: {fr: "Sites des entités", evidence: primary_for_entity}
+  C7: {fr: "Fédérations et associations professionnelles", evidence: secondary}
+  C8: {fr: "Médias spécialisés", evidence: secondary}
+  C9: {fr: "Médias généralistes et économiques", evidence: secondary}
+  C10: {fr: "Analyses d'experts", evidence: analysis}
+  C11: {fr: "Réseaux sociais et communautés", evidence: signal}
+  C12: {fr: "Newsletters et alertes reçues par mail", evidence: issuer}
+  C13: {fr: "Événements, consultations et agendas", evidence: announcement}
+
+# Nature of an item. Deterministic rule (enforced in code, not left to the model):
+# a "fait" (fact) must come from C1-C6; other categories can only yield annonce/analyse/signal.
+natures: [fait, annonce, analyse, signal]
+fact_categories: [C1, C2, C3, C4, C5, C6]
+
+# Relevance grid (0-3), common base + IXP adjustments.
+scoring:
+  "3": "new or amended obligation applicable to IXPs (R5); active threat, exploited vulnerability or major outage affecting IXPs (R3)"
+  "2": "directly usable doctrine, guide or good practice (R4); incident at a peer (R3); structuring change in the IXP market or a key technology (R1, R2)"
+  "1": "useful context (consultation, general report, market or technology trend)"
+  "0": "out of scope: do not keep"
+  adjustments:
+    - "+1 (R5): any national clarification on the designation of small entities (Art. 2(2)(b)-(e))."
+    - "+1 (R3, R4): incident or good practice about IXP route servers."
+    - "Cap at 1 any content only about Implementing Regulation (EU) 2024/2690 (IXPs are outside its scope), unless an extension is announced."
+  min_score_kept: 1
+
+# Keywords: used twice. (1) deterministic pre-filter of collected items (script before model);
+# (2) context for the classification agent.
+keywords:
+  R1:
+    fr: [point d'échange internet, peering public, trafic IXP, fusion IXP, baromètre interconnexion]
+    en: [internet exchange, IXP, peering, traffic record, new IXP, peering market, interconnection]
+  R2:
+    fr: [serveur de route, RPKI, peering LAN]
+    en: [route server, BIRD, OpenBGPD, RPKI, ROV, RFC 9234, IX-API, 400G, ASPA, BMP, RS-API, BGP]
+  R3:
+    fr: [panne point d'échange, détournement BGP, attaque DDoS]
+    en: [IXP outage, BGP hijack, route leak, DDoS, IGP leak, outage]
+  R4:
+    fr: [résilience interconnexion, MANRS, sécurité routage]
+    en: [MANRS, routing security, IXP resilience, interconnection resilience, blackholing, RTBH]
+  R5:
+    fr: [NIS 2, entité essentielle, transposition, loi Résilience, contribution équitable]
+    en: [NIS2, NIS 2, BEREC, fair share, network fees, Digital Networks Act, Euro-IX]
+
+weak_signals:
+  - "national decision designating a small IXP (R5)"
+  - "ANSSI or ENISA guide targeting interconnection (R4)"
+  - "routing incident involving a route server (R3)"
+  - "IXP merger or closure (R1)"
+  - "new route-server standard or feature adopted by a large IXP (R2)"
