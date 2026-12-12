@@ -1,8 +1,9 @@
 # Security design
 
 This document gives the threat model of `ixp_news_watch` and the controls applied at each stage.
-The guiding idea: **the pipeline reads text written by strangers and hands it to a model**. Every
-article is potentially adversarial, and every model output is untrusted until code has checked it.
+The main risk considered here: **the pipeline reads text written by strangers and passes it to a
+model**. Articles are treated as potentially adversarial, and model outputs are checked by code
+before they are used.
 
 ## Assets and trust boundaries
 
