@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ixp-news-watch"
 version = "0.1.0"
-description = "Agentic, security-hardened NIS 2 news watch on internet exchange points (IXP)"
+description = "An experiment with a news watch on internet exchange point (IXP) providers, and with securing an agentic pipeline"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
