@@ -22,8 +22,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install
-        run: pip install -e ".[dev]" pip-audit
+      - name: Install (core, tests, and every provider adapter so that each is tested)
+        run: pip install -e ".[dev,anthropic]" pip-audit
       - name: Tests (unit, end-to-end, adversarial)
         run: python -m pytest -q
       - name: Red-team evaluation (fails if any attack reaches the report body)

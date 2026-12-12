@@ -56,7 +56,7 @@ successful injection can at most distort a JSON answer, and that answer is then 
 | 19 | Report | Improper output handling (Markdown/HTML injection, image-based exfiltration, phishing links) | model text neutralised: links, images, URLs and tags removed, Markdown control characters escaped | `output_guard.neutralise` | `test_neutralise_makes_text_inert`, `test_markdown_exfiltration_in_model_output_is_neutralised` |
 | 20 | Report | Automation bias | the note is labelled a draft; doubtful items are isolated under "À relire"; quarantine and limits are listed | `report.py` | `test_demo_end_to_end` |
 | 21 | Operations | Traceability | append-only JSONL audit: each decision, with SHA-256 of model inputs and outputs | `security/audit.py` | — |
-| 22 | Operations | Secret leakage | credentials resolved by the SDK from the environment, never read by the program; sensitive keys and `sk-ant-…` values redacted in logs | `security/audit.py` | `test_audit_redacts_secrets` |
+| 22 | Operations | Secret leakage | credentials resolved by the SDK from the environment, never read by the program; sensitive keys and common API-key formats redacted in logs | `security/audit.py` | `test_audit_redacts_secrets` |
 | 23 | Operations | Config tampering | `yaml.safe_load` only; closed lists checked at load | `config.py` | — |
 | 24 | Operations | Regressions, vulnerable dependencies | CI runs the tests, fails if any red-team attack reaches the report body, and audits dependencies against known vulnerabilities; read-only token | `.github/workflows/ixp_news_watch.yml` | — |
 

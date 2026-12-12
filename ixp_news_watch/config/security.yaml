@@ -29,11 +29,9 @@ llm:
     assess: null
     verify: null
     synthesis: null
-  # Options passed to each provider adapter (see src/ixp_news_watch/providers/).
-  providers:
-    anthropic:
-      effort: null              # optional reasoning effort, if the chosen model supports it
-      refusal_fallback: false   # optional server-side refusal fallback (beta)
+  # Optional options for a provider adapter, keyed by provider name; each adapter documents
+  # its own (see src/ixp_news_watch/providers/). Example:  providers: {<provider>: {<option>: <value>}}
+  providers: {}
   spotlight_datamarking: false  # interleave a marker in untrusted text (stronger, costs quality)
 
 budget:
