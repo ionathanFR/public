@@ -9,6 +9,7 @@ from defusedxml import EntitiesForbidden
 from ixp_news_watch.collect import keyword_hits, parse_feed
 from ixp_news_watch.llm import LLMResult, OfflineClient
 from ixp_news_watch.pipeline import run
+from ixp_news_watch.security.urls import host_of
 
 NOW = datetime(2026, 12, 12, tzinfo=timezone.utc)
 
@@ -22,7 +23,7 @@ def test_demo_end_to_end(tmp_path):
     assert [r.assessment.item_id for r in res.to_review] == ["demo-injection-subtle"]
     assert "phish.example" not in md
     # Blocked domain and plain-http articles are refused at collection.
-    assert "blocked-mirror.example" in md and "plain http refused" in md
+    assert "blocked domain: blocked-mirror.example" in md and "plain http refused" in md
     # Off-topic content is filtered before any model call.
     assert "smartphone" not in md
     # Every published item cites a collector URL on a reserved demo domain.
@@ -115,4 +116,4 @@ def test_fixtures_are_marked_synthetic():
     from ixp_news_watch.pipeline import FIXTURES
     data = json.loads(FIXTURES.read_text())
     assert "SYNTHETIC" in data["_comment"]
-    assert all(".example/" in i["url"] or "blocked-mirror.example" in i["url"] for i in data["items"])
+    assert all(host_of(i["url"]).endswith(".example") for i in data["items"])

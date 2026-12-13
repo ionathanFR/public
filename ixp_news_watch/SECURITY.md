@@ -37,11 +37,11 @@ successful injection should at most distort a JSON answer, and that answer is th
 | # | Stage | Threat | Control | Code | Test |
 |---|---|---|---|---|---|
 | 1 | Collection | SSRF through a feed or redirect | https only; literal IPs, `localhost`, `*.internal` and single-label hosts refused; host allowlist derived from `sources.yaml`; every redirect hop re-checked | `security/urls.py`, `collect._PolicyRedirect` | `test_url_policy_refuses` |
-| 2 | Collection | Known manipulative domains | blocklist (subdomains included), extended whenever a manipulative domain is observed | `config/security.yaml`, `URLPolicy` | `test_demo_end_to_end` |
+| 2 | Collection | Known manipulative domains | blocklist (subdomains included); the entry shipped here is a placeholder on a reserved domain, real domains are added by the user after checking the page | `config/security.yaml`, `URLPolicy` | `test_demo_end_to_end` |
 | 3 | Collection | XML attacks (entity expansion, external entities) | `defusedxml` parser | `collect.parse_feed` | `test_xml_entity_bomb_is_refused` |
 | 4 | Collection | Oversized or slow responses | byte cap, timeout | `collect.Fetcher.get` | — |
-| 5 | Collection | Using content against the site's will | robots.txt read with the tool's own User-Agent; `Content-Signal: ai-input=no` refuses the source | `collect.Fetcher._robots_allow` | live check (see README) |
-| 6 | Pre-model | Hidden instructions invisible to reviewers (Unicode tag characters, zero-width, bidi, HTML comments, hidden elements) | removed before any model call; what was removed is recorded; the injection screen reads the hidden text decoded | `security/sanitize.py` | `test_sanitize_removes_hidden_carriers`, `test_reveal_hidden_exposes_tag_text_to_the_screen` |
+| 5 | Collection | Using content against the site's will | robots.txt read with the tool's own User-Agent; `Content-Signal: ai-input=no` refuses the source; **fails closed** when the file cannot be read: server or network error, as RFC 9309 requires for an unreachable file, and by choice 401, 403 and 429; only a missing file (other 4xx) means no rule | `collect.Fetcher._load_robots` | `test_robots_unreachable_means_disallow`, `test_robots_missing_means_no_rule`, `test_robots_rules_and_content_signal` |
+| 6 | Pre-model | Hidden instructions invisible to reviewers (Unicode tag characters, zero-width, bidi, HTML comments, hidden elements) | removed before any model call; what was removed is recorded; the injection screen reads the hidden text decoded. The repository itself holds no invisible character: fixtures and patterns write them as escapes | `security/sanitize.py` | `test_sanitize_removes_hidden_carriers`, `test_reveal_hidden_exposes_tag_text_to_the_screen` |
 | 7 | Pre-model | Direct prompt injection in articles | heuristic tripwire (EN and FR rules); at or above the threshold, the item is **quarantined**: never sent to a model, listed for a human | `security/injection.py`, `pipeline.prepare` | `test_screen_catches_known_patterns`, `test_screen_does_not_flag_normal_security_news` |
 | 8 | Pre-model | Attack surface and cost | keyword pre-filter: only items using the IXP vocabulary reach a model | `collect.keyword_hits` | `test_keyword_prefilter_acronyms_are_case_sensitive` |
 | 9 | Model call | Indirect prompt injection | spotlighting: untrusted text wrapped in tags carrying a random per-run nonce (forged closing tags stripped); explicit data-not-instructions boundary; optional datamarking | `security/spotlight.py` | `test_wrap_strips_forged_nonce` |
@@ -56,8 +56,8 @@ successful injection should at most distort a JSON answer, and that answer is th
 | 18 | Verification | Errors the author cannot see | second agent, non-anchored (no score, no rationale), on a different model when the user assigns one (same model flagged in the report), sceptical by instruction, **fails closed** on error | `agents.verify` | `test_verifier_rejection_holds_item_for_review` |
 | 19 | Report | Improper output handling (Markdown/HTML injection, image-based exfiltration, phishing links) | model text neutralised: links, images, URLs and tags removed, Markdown control characters escaped | `output_guard.neutralise` | `test_neutralise_makes_text_inert`, `test_markdown_exfiltration_in_model_output_is_neutralised` |
 | 20 | Report | Automation bias | the note is labelled a draft; doubtful items are isolated under "À relire"; quarantine and limits are listed | `report.py` | `test_demo_end_to_end` |
-| 21 | Operations | Traceability | append-only JSONL audit: each decision, with SHA-256 of model inputs and outputs | `security/audit.py` | — |
-| 22 | Operations | Secret leakage | credentials taken from the environment only (by the SDK, or passed to it by the adapter), never stored or logged; sensitive keys and common API-key formats redacted in logs | `security/audit.py` | `test_audit_redacts_secrets` |
+| 21 | Operations | Traceability | JSONL audit trail, written by appending: each decision, with SHA-256 of model inputs and outputs. It is not tamper-evident (no chaining, no signature) | `security/audit.py` | `test_demo_end_to_end` |
+| 22 | Operations | Secret leakage | credentials taken from the environment only (by the SDK, or read there by the adapter and passed to it), never stored or logged; values under a credential-like key and common API-key formats redacted in logs, while counters such as `keyword_hits` stay readable | `security/audit.py` | `test_audit_redacts_secrets`, `test_audit_keeps_counters_readable` |
 | 23 | Operations | Config tampering | `yaml.safe_load` only; closed lists checked at load | `config.py` | — |
 | 24 | Operations | Regressions, vulnerable dependencies | CI runs the tests, fails if a fixture attack reaches the report body, and audits dependencies against known vulnerabilities; read-only token | `.github/workflows/ixp_news_watch.yml` | — |
 
@@ -118,4 +118,4 @@ body); CI fails if it is above 0.
 Only public sources are collected. Their content is used to write short attributed summaries,
 never republished in bulk. Sources whose terms reserve usage (for example PeeringDB) are not used
 in this public project. No personal data is processed. The demo uses synthetic data on the
-reserved `.example` domain only.
+reserved `.example` domain only, the blocked domain included: no real site is named as hostile.

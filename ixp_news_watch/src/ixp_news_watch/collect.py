@@ -51,19 +51,25 @@ class Fetcher:
     def _load_robots(self, host: str) -> urllib.robotparser.RobotFileParser | None:
         """Fetch robots.txt with our own User-Agent (some sites refuse the default Python one,
         which robotparser would read as "disallow all"). Also honours the `Content-Signal`
-        directive: `ai-input=no` means the site refuses that its content be given to an AI model."""
+        directive: `ai-input=no` means the site refuses that its content be given to an AI model.
+        Fails closed: when the file cannot be read for a reason other than "it does not exist",
+        the host is not fetched during this run."""
         rp = urllib.robotparser.RobotFileParser(f"https://{host}/robots.txt")
         req = urllib.request.Request(rp.url, headers={"User-Agent": self.net["user_agent"]})
         try:
             with self.opener.open(req, timeout=self.net["timeout_s"]) as resp:
                 lines = resp.read(200_000).decode("utf-8", "replace").splitlines()
         except urllib.error.HTTPError as e:
-            if e.code in (401, 403):
-                rp.disallow_all = True  # same convention as robotparser
-                return rp
-            return None  # 404 and other errors: no robots policy
+            if 400 <= e.code < 500 and e.code not in (401, 403, 429):
+                return None  # robots.txt "unavailable" (RFC 9309, 2.3.1.3): no rule to apply
+            # 5xx: robots.txt is "unreachable" (RFC 9309, 2.3.1.4), assume complete disallow.
+            # 401/403 (same convention as robotparser) and 429 are treated the same way, by
+            # choice: a refusal or a rate limit is not a permission.
+            rp.disallow_all = True
+            return rp
         except (urllib.error.URLError, OSError, URLPolicyError):
-            return None
+            rp.disallow_all = True  # network error or refused redirect: unreachable, same rule
+            return rp
         rp.parse(lines)
         rp.ai_input_refused = any(  # type: ignore[attr-defined]
             re.search(r"\bai-input\s*=\s*no\b", line, re.I)

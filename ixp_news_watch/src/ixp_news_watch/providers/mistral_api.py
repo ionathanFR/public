@@ -4,8 +4,9 @@ Structured outputs (strict JSON schema), no tools (least privilege), truncation 
 handling. The model id is always given by the user.
 
 Options (config: llm.providers.mistral): none.
-Credentials: the Mistral SDK does not read the environment by itself, so this adapter passes
-it the MISTRAL_API_KEY environment variable; the key is never stored or logged.
+Credentials: the adapter reads the MISTRAL_API_KEY environment variable and passes it to the
+SDK explicitly, so that a missing key fails here with a clear error before any call (the SDK
+can also read that variable by itself). The key is never stored or logged.
 """
 
 from __future__ import annotations
