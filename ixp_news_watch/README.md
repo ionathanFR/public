@@ -242,3 +242,7 @@ real models, and compare models on the same set.
   tokenizers: compare models on cost per report, not per token.
 - In version 0.1.0, the live mode has been tested on real feeds for collection, and with a simulated
   provider SDK for the model calls. A full live run needs the user's models and credentials.
+
+## Licence
+
+[MIT](../LICENSE).
