@@ -10,8 +10,9 @@ network:
 
 domains:
   # Domains never fetched nor cited (manipulative content, prompt injection, unreliable copies).
-  # The original project added one domain here after observing a prompt-injection attempt.
-  blocked: [cavac.at]
+  # The entry below is a placeholder on a reserved domain (RFC 2606), used by the demo and the
+  # tests. Add a real domain only after checking the page yourself, and note the evidence.
+  blocked: [blocked-mirror.example]
   # In live mode, only hosts of config/sources.yaml are fetched (allowlist derived at runtime).
   # Reserved test domains (RFC 2606) are accepted for the offline demo only.
   demo_suffixes: [".example"]

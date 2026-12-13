@@ -1,8 +1,11 @@
-"""Append-only audit trail (JSON Lines).
+"""Audit trail (JSON Lines).
 
 Each pipeline decision is logged with hashes of what the model saw and returned,
 so a report can be traced back to its inputs without storing article text twice.
-Secrets are never logged: values whose key looks sensitive are redacted.
+The file is only ever appended to by this code; nothing here makes it tamper-evident
+(no chaining, no signature): protect it with the file system or ship it elsewhere.
+Secrets are not logged: values under a credential-like key, and strings shaped like
+common API keys, are redacted.
 """
 
 from __future__ import annotations
@@ -13,7 +16,19 @@ import time
 from pathlib import Path
 from typing import Any
 
-_SENSITIVE_KEY = re.compile(r"(key|token|secret|password|authorization)", re.I)
+# A key is sensitive when its last word names a credential ("api_key", "accessToken",
+# "x-api-key"), not when it merely contains such a word: "keyword_hits" and "input_tokens"
+# are counts and must stay readable in the trail.
+_SENSITIVE_WORDS = {"key", "apikey", "token", "secret", "password", "passwd", "authorization",
+                    "credential", "credentials", "cookie"}
+_CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
+
+
+def _is_sensitive(key: str) -> bool:
+    words = [w for w in re.split(r"[^a-z0-9]+", _CAMEL.sub("_", str(key)).lower()) if w]
+    return bool(words) and words[-1] in _SENSITIVE_WORDS
+
+
 # Common API-key shapes across providers and clouds (not exhaustive): "sk-..." style keys,
 # Google API keys, GitHub tokens, AWS access key ids, bearer tokens.
 _SECRET_VALUE = re.compile(
@@ -23,7 +38,7 @@ _SECRET_VALUE = re.compile(
 
 def _redact(obj: Any) -> Any:
     if isinstance(obj, dict):
-        return {k: ("[redacted]" if _SENSITIVE_KEY.search(k) else _redact(v)) for k, v in obj.items()}
+        return {k: ("[redacted]" if _is_sensitive(k) else _redact(v)) for k, v in obj.items()}
     if isinstance(obj, list):
         return [_redact(v) for v in obj]
     if isinstance(obj, str):

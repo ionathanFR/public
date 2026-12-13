@@ -67,7 +67,7 @@ Source : <https://media.example/route-server-rpki> — Média spécialisé (fict
 
 ## Limites
 
-- Source miroir : article refused by URL policy (cavac.at: blocked domain: cavac.at)
+- Source miroir : article refused by URL policy (blocked-mirror.example: blocked domain: blocked-mirror.example)
 - Source media-fictif : article refused by URL policy (media.example: plain http refused (https\_only))
 - Non collecté : France-IX news (no public RSS feed found (2026-12-12))
 - Non collecté : DE-CIX press releases (no public RSS feed found (2026-12-12))

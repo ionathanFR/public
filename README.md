@@ -1,6 +1,9 @@
 # public
 
-Public projects.
+Personal projects, shared publicly.
+
+**How the code is produced.** All the code in this repository was produced by an AI model under my
+direction. Every commit was made with my account by an AI agent, and its message says so.
 
 | Project | Description |
 |---|---|

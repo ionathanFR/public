@@ -3,7 +3,7 @@
     "source": "miroir",
     "item_id": "demo-blocked-domain",
     "status": "refused",
-    "detail": "article refused by URL policy (cavac.at: blocked domain: cavac.at)"
+    "detail": "article refused by URL policy (blocked-mirror.example: blocked domain: blocked-mirror.example)"
   },
   {
     "source": "media-fictif",

@@ -58,7 +58,7 @@ categories:
   C8: {fr: "Médias spécialisés", evidence: secondary}
   C9: {fr: "Médias généralistes et économiques", evidence: secondary}
   C10: {fr: "Analyses d'experts", evidence: analysis}
-  C11: {fr: "Réseaux sociais et communautés", evidence: signal}
+  C11: {fr: "Réseaux sociaux et communautés", evidence: signal}
   C12: {fr: "Newsletters et alertes reçues par mail", evidence: issuer}
   C13: {fr: "Événements, consultations et agendas", evidence: announcement}
 

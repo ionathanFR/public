@@ -15,8 +15,10 @@ import re
 import unicodedata
 
 # Zero-width and formatting characters, bidi overrides/isolates, BOM, soft hyphen.
+# Written as escapes on purpose: this file must not itself contain invisible characters
+# (tests/test_security_units.py checks it for the whole repository).
 _INVISIBLE = re.compile(
-    "[­᠎​-‏‪-‮⁠-⁤⁦-⁩﻿]"
+    "[\xad\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"
 )
 # Unicode tag block (U+E0000-U+E007F): can encode ASCII text invisible to humans.
 _TAGS = re.compile("[\U000e0000-\U000e007f]")
